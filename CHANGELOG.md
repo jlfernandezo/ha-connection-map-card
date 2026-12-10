@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.10 — 2026-12-10
+
+### Fixed
+
+- The Zigbee2MQTT mesh never showed on networks whose scan takes longer than 45 seconds: the card stopped waiting and dropped the network map that arrived a little later, without a word, so every device was drawn flat under the bridge ([#33](https://github.com/jlfernandezo/ha-connection-map-card/issues/33)). The card now waits 3 minutes by default, and **Refresh mesh routes** while a scan is running waits for that scan instead of starting another one.
+
+### Added
+
+- `mesh_timeout` (seconds, `180` by default): how long to wait for the Zigbee2MQTT network map. Also in the visual editor.
+- When the network map does not arrive in time, or Zigbee2MQTT answers with an error, a note under the map says so, with a button to try again. The diagnostics include it as `mesh_error`.
+
 ## 0.8.9 — 2026-11-26
 
 ### Fixed
