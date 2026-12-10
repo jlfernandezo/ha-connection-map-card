@@ -29,12 +29,12 @@ It needs no configuration: it reads what Home Assistant already knows.
 ### HACS / Marketplace (custom repository)
 
 1. Open **HACS → ⋮ → Custom repositories** (or the equivalent custom repository screen in the Marketplace).
-2. Add `https://github.com/Ctuna89/ha-connection-map-card` with type **Dashboard**.
+2. Add `https://github.com/jlfernandezo/ha-connection-map-card` with type **Dashboard**.
 3. Install **Connection Map Card** and reload your browser.
 
 ### Manual
 
-1. Download `ha-connection-map-card.js` from the [latest release](https://github.com/Ctuna89/ha-connection-map-card/releases/latest).
+1. Download `ha-connection-map-card.js` from the [latest release](https://github.com/jlfernandezo/ha-connection-map-card/releases/latest).
 2. Copy it to `config/www/`.
 3. Add it as a dashboard resource: **Settings → Dashboards → ⋮ → Resources → Add**, URL `/local/ha-connection-map-card.js`, type **JavaScript module**.
 
@@ -155,6 +155,7 @@ Option names are **stable from 1.0**: they will not be renamed or removed withou
 | `show_trackers` | boolean | `false` | Show devices that only have `device_tracker` entities (every phone and laptop your router reports). |
 | `show_disabled` | boolean | `false` | Keep the devices disabled in Home Assistant on the map, as grey dotted rings. Without it they only appear while "Disabled only" is chosen in the status list. |
 | `show_mesh` | boolean | `true` | Load the Zigbee network map (Zigbee2MQTT or ZHA) and Matter Thread network diagnostics to show repeaters and signal quality. |
+| `mesh_timeout` | number | `180` | Seconds to wait for the Zigbee2MQTT network map. The scan takes about a minute on a few dozen devices and longer on large or spread-out networks. If it does not answer in time, a note under the map says so. |
 | `recent_hours` | number | `24` | How long a battery device that stopped answering counts as *seen recently* before it is shown as offline. `0` turns it off. The time is taken from when its entities became unavailable, so after a Home Assistant restart it counts from the restart. |
 | `exclude_integrations` | list | `[]` | Integration domains to hide, for example `[mobile_app, bambu_lab]`. |
 | `computers` | list | `[]` | Devices with the companion app that are desktop computers, by device name: they go to a "Computers" group instead of "Mobile devices". iMac, Mac mini, Mac Pro and Macs without a battery are recognised without listing them. `names: { computers: ... }` renames the group. |
@@ -215,7 +216,7 @@ These keep working, and the visual editor writes the new form.
 
 **Mobile devices** are the phones, tablets and watches that run the companion app. At home each one is drawn on the access point it is on right now, and the map follows it when it moves. On mobile data, or away from home, its path becomes `Device → Mobile devices → Mobile data → Internet → Home Assistant`. The card cannot tell which remote access method is used (Home Assistant Cloud, a VPN, an exposed port), so it only says *Internet*. Desktop computers that run the companion app (an iMac, a Mac mini) go to a **Computers** group instead; see `computers`.
 
-**Zigbee.** The coordinator is the radio node: a Connect ZBT / SkyConnect / Yellow radio, or the adapter Zigbee2MQTT or ZHA reports. A network coordinator (SLZB-06 and the like) is named after the device Home Assistant knows at its address. With `show_mesh`, devices behind a repeater are drawn next to it with their link quality. The mesh is kept in the browser, so repeaters are in place on the first draw. Zigbee2MQTT's over-the-air network scan (which takes 5 to 45 seconds) runs again every 4 hours at most and the Thread diagnostics every hour, right away when a device that is not in the saved mesh appears, or when you choose **Refresh mesh routes** in the ⤓ menu.
+**Zigbee.** The coordinator is the radio node: a Connect ZBT / SkyConnect / Yellow radio, or the adapter Zigbee2MQTT or ZHA reports. A network coordinator (SLZB-06 and the like) is named after the device Home Assistant knows at its address. With `show_mesh`, devices behind a repeater are drawn next to it with their link quality. The mesh is kept in the browser, so repeaters are in place on the first draw. Zigbee2MQTT's over-the-air network scan (from a few seconds to several minutes on large networks; the card waits `mesh_timeout`, 3 minutes by default, and only one scan runs at a time) runs again every 4 hours at most and the Thread diagnostics every hour, right away when a device that is not in the saved mesh appears, or when you choose **Refresh mesh routes** in the ⤓ menu.
 
 **Thread.** Matter devices on Thread get their own group immediately from their Thread entities and dataset, without waking sleepy battery sensors. With `show_mesh`, cached Matter `ThreadNetworkDiagnostics` neighbour and route tables place sleepy sensors and multi-hop routers behind their Thread repeater with RSSI and LQI. A Connect ZBT / SkyConnect stick is drawn as the Thread border router when OpenThread Border Router is set up and no Zigbee stack uses the stick; with ZHA and OTBR both present the card cannot tell, and keeps the stick as the Zigbee coordinator. When Thread reaches your home through a border router on the network (an Apple TV 4K, a HomePod, a Nest Hub, an eero), set `thread_via_border_router: true` (or that device's name): the Thread devices then hang from it, on the local network.
 
@@ -276,7 +277,7 @@ With a single group (for example a home with only its local network), that group
 ## When something looks wrong
 
 1. Open the **⤓** menu and choose **Copy diagnostics**. It describes what the card found and how it classified each group. It contains **no names, addresses or entity IDs**: only integration domains, counts and settings.
-2. Open an [issue](https://github.com/Ctuna89/ha-connection-map-card/issues) and paste it, with a screenshot if you can (the ⤓ button saves one without names).
+2. Open an [issue](https://github.com/jlfernandezo/ha-connection-map-card/issues) and paste it, with a screenshot if you can (the ⤓ button saves one without names).
 
 If the map cannot be updated because of an unexpected piece of data, the card says so under the map and keeps the last map that worked. A single device that cannot be read is left out and counted, and the rest of the map is drawn.
 

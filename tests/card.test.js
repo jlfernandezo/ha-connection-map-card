@@ -491,6 +491,96 @@ test('Zigbee and Thread mesh routes are cached across reloads, refreshed on new 
   await page.close();
 });
 
+test('A slow Zigbee2MQTT network map: mesh_timeout waits for it, one scan at a time, and a timeout is said under the map', async () => {
+  const page = await H.newPage(browser);
+  const r = await page.evaluate(async () => {
+    try { localStorage.getItem('probe'); } catch (e) {
+      const mem = {};
+      Object.defineProperty(window, 'localStorage', {
+        value: { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } },
+        configurable: true
+      });
+    }
+    let scans = 0;
+    const makeHass = (uid, delay) => {
+      const devices = {}, entities = {}, states = {};
+      const add = (id, name, ieee, via, mf) => {
+        devices[id] = { id, name, manufacturer: mf || 'Aqara', via_device_id: via || null, connections: [],
+          identifiers: ieee ? [['mqtt', 'zigbee2mqtt_' + ieee]] : [['mqtt', id]], disabled_by: null, area_id: null };
+        const eid = 'sensor.' + id; entities[eid] = { entity_id: eid, device_id: id, platform: 'mqtt' }; states[eid] = { entity_id: eid, state: 'on', attributes: {} };
+      };
+      add('br', 'Zigbee2MQTT Bridge', null, null, 'Zigbee2MQTT');
+      add('plug', 'Hall plug', '0x0011', 'br');
+      add('door', 'Door sensor', '0x0022', 'br');
+      const map = {
+        nodes: [{ ieeeAddr: '0x0000', type: 'Coordinator' }, { ieeeAddr: '0x0011', type: 'Router' }, { ieeeAddr: '0x0022', type: 'EndDevice' }],
+        links: [{ source: { ieeeAddr: '0x0022' }, target: { ieeeAddr: '0x0011' }, lqi: 184, relationship: 1 }]
+      };
+      const subs = [];
+      return {
+        language: 'en', user: { id: uid, is_admin: true }, states, devices, entities, areas: {}, config: { version: '2026.11.1' },
+        callWS: async (m) => { if (m.type === 'manifest/list') return [{ domain: 'mqtt', name: 'MQTT', iot_class: 'local_push' }]; throw new Error('not in test'); },
+        callService: async (dom, svc, data) => {
+          if (dom === 'mqtt' && svc === 'publish' && /request\/networkmap$/.test(data.topic)) {
+            scans++;
+            // like Zigbee2MQTT, the answer goes to whoever listens to the response topic when the scan finishes
+            setTimeout(() => subs.slice().forEach((cb) => cb({ variables: { trigger: { payload: JSON.stringify({ data: { value: map } }) } } })), delay);
+          }
+        },
+        connection: {
+          subscribeMessage: async (cb, msg) => {
+            const topic = (msg.trigger && msg.trigger.topic) || '';
+            if (/bridge\/info$/.test(topic)) { setTimeout(() => cb({ variables: { trigger: { payload: JSON.stringify({ coordinator: { type: 'EmberZNet' } }) } } }), 10); return () => {}; }
+            if (!/response\/networkmap$/.test(topic)) return () => {};
+            subs.push(cb);
+            return () => { const i = subs.indexOf(cb); if (i >= 0) subs.splice(i, 1); };
+          }
+        }
+      };
+    };
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    const host = document.getElementById('host');
+    const mount = (cfg, uid, delay) => {
+      host.innerHTML = '';
+      const c = document.createElement('connection-map-card'); c.setConfig(Object.assign({ animations: false }, cfg)); host.appendChild(c); window.card = c;
+      c.hass = makeHass(uid, delay);
+      return c;
+    };
+    const noteText = (c) => c.shadowRoot.getElementById('note').textContent;
+    const door = (c) => { const d = c._devs.find((x) => x.n === 'Door sensor'); return d && d.meshParent ? d.meshParent.n : null; };
+
+    // the scan takes longer than mesh_timeout: no routes, and a note says why
+    let c = mount({ mesh_timeout: 1 }, 'u_mesh_slow1', 1500);
+    for (let i = 0; i < 100 && !(c._meshErr); i++) await wait(20);
+    const timedOut = { err: c._meshErr && c._meshErr.reason, seconds: c._meshErr && c._meshErr.seconds, parent: door(c), note: noteText(c), btn: !!c.shadowRoot.getElementById('noteMesh') };
+
+    // the same scan with enough time: routes drawn, no note, and a refresh while it runs does not start a second scan
+    scans = 0;
+    c = mount({ mesh_timeout: 3 }, 'u_mesh_slow2', 1500);
+    for (let i = 0; i < 40 && !c._z2mScan; i++) await wait(20);
+    const inFlight = !!c._z2mScan;
+    c.shadowRoot.getElementById('zexp').click();
+    c.shadowRoot.getElementById('xm').click();
+    for (let i = 0; i < 150 && !(door(c) && !c._meshBusy); i++) await wait(20);
+    const inTime = { scans, parent: door(c), err: c._meshErr, note: noteText(c), diag: c._diagnostics().mesh_error, defaultTimeout: (() => { const d = document.createElement('connection-map-card'); d.setConfig({}); return d._meshTimeout(); })() };
+    return { timedOut, inFlight, inTime };
+  });
+  assert.equal(r.timedOut.err, 'timeout');
+  assert.equal(r.timedOut.seconds, 1);
+  assert.equal(r.timedOut.parent, null);
+  assert.match(r.timedOut.note, /did not send its network map within 1 s/);
+  assert.ok(r.timedOut.btn, 'the note offers to refresh the mesh');
+  assert.ok(r.inFlight);
+  assert.equal(r.inTime.scans, 1, 'a refresh during a scan waits for it');
+  assert.equal(r.inTime.parent, 'Hall plug');
+  assert.equal(r.inTime.err, null);
+  assert.doesNotMatch(r.inTime.note, /network map/);
+  assert.equal(r.inTime.diag, null);
+  assert.equal(r.inTime.defaultTimeout, 180);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('group_by_area: hub -> area -> devices, for areas with more than one device', async () => {
   for (const demo of ['unifi', 'large']) {
     const page = await H.newPage(browser);

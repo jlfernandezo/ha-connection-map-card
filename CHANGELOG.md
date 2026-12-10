@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.10 — 2026-12-10
+
+### Fixed
+
+- The Zigbee2MQTT mesh never showed on networks whose scan takes longer than 45 seconds: the card stopped waiting and dropped the network map that arrived a little later, without a word, so every device was drawn flat under the bridge ([#33](https://github.com/jlfernandezo/ha-connection-map-card/issues/33)). The card now waits 3 minutes by default, and **Refresh mesh routes** while a scan is running waits for that scan instead of starting another one.
+
+### Added
+
+- `mesh_timeout` (seconds, `180` by default): how long to wait for the Zigbee2MQTT network map. Also in the visual editor.
+- When the network map does not arrive in time, or Zigbee2MQTT answers with an error, a note under the map says so, with a button to try again. The diagnostics include it as `mesh_error`.
+
 ## 0.8.9 — 2026-11-26
 
 ### Fixed
@@ -8,7 +19,7 @@
 
 ## 0.8.8 — 2026-11-22
 
-A map shaped like your screen, and touch gestures, by [@HaniKazmi](https://github.com/HaniKazmi) in [#30](https://github.com/Ctuna89/ha-connection-map-card/pull/30). Thank you again.
+A map shaped like your screen, and touch gestures, by [@HaniKazmi](https://github.com/HaniKazmi) in [#30](https://github.com/jlfernandezo/ha-connection-map-card/pull/30). Thank you again.
 
 **Two things behave differently after updating:**
 
@@ -31,7 +42,7 @@ A map shaped like your screen, and touch gestures, by [@HaniKazmi](https://githu
 
 ## 0.8.7 — 2026-11-18
 
-Bluetooth proxies, by [@HaniKazmi](https://github.com/HaniKazmi) in [#27](https://github.com/Ctuna89/ha-connection-map-card/pull/27). Thank you again.
+Bluetooth proxies, by [@HaniKazmi](https://github.com/HaniKazmi) in [#27](https://github.com/jlfernandezo/ha-connection-map-card/pull/27). Thank you again.
 
 ### Added
 
@@ -49,7 +60,7 @@ Bluetooth proxies, by [@HaniKazmi](https://github.com/HaniKazmi) in [#27](https:
 
 ## 0.8.6 — 2026-11-18
 
-Five contributions by [@HaniKazmi](https://github.com/HaniKazmi): [#18](https://github.com/Ctuna89/ha-connection-map-card/pull/18), [#20](https://github.com/Ctuna89/ha-connection-map-card/pull/20), [#21](https://github.com/Ctuna89/ha-connection-map-card/pull/21), [#24](https://github.com/Ctuna89/ha-connection-map-card/pull/24) and [#25](https://github.com/Ctuna89/ha-connection-map-card/pull/25). Everything in this release is their work. Thank you.
+Five contributions by [@HaniKazmi](https://github.com/HaniKazmi): [#18](https://github.com/jlfernandezo/ha-connection-map-card/pull/18), [#20](https://github.com/jlfernandezo/ha-connection-map-card/pull/20), [#21](https://github.com/jlfernandezo/ha-connection-map-card/pull/21), [#24](https://github.com/jlfernandezo/ha-connection-map-card/pull/24) and [#25](https://github.com/jlfernandezo/ha-connection-map-card/pull/25). Everything in this release is their work. Thank you.
 
 ### Added
 
@@ -87,7 +98,7 @@ Five contributions by [@HaniKazmi](https://github.com/HaniKazmi): [#18](https://
 
 ## 0.8.4 — 2026-11-17
 
-UniFi, by [@HaniKazmi](https://github.com/HaniKazmi) in [#12](https://github.com/Ctuna89/ha-connection-map-card/pull/12), tested on a Cloud Gateway Max, a USW Flex Mini and a U7 Pro XG. Thank you again.
+UniFi, by [@HaniKazmi](https://github.com/HaniKazmi) in [#12](https://github.com/jlfernandezo/ha-connection-map-card/pull/12), tested on a Cloud Gateway Max, a USW Flex Mini and a U7 Pro XG. Thank you again.
 
 ### Added
 
@@ -104,7 +115,7 @@ UniFi, by [@HaniKazmi](https://github.com/HaniKazmi) in [#12](https://github.com
 
 ## 0.8.3 — 2026-11-17
 
-Thread gets its own mesh. Everything in this release was contributed by [@HaniKazmi](https://github.com/HaniKazmi) in [#11](https://github.com/Ctuna89/ha-connection-map-card/pull/11). Thank you for the careful work.
+Thread gets its own mesh. Everything in this release was contributed by [@HaniKazmi](https://github.com/HaniKazmi) in [#11](https://github.com/jlfernandezo/ha-connection-map-card/pull/11). Thank you for the careful work.
 
 ### Added
 
@@ -127,7 +138,7 @@ Thread gets its own mesh. Everything in this release was contributed by [@HaniKa
 ### Added
 
 - `separate_services` (default `true`). Set it to `false` to fold small integrations of services and of physical devices into one "Other …" group per side, as before 0.7.4, for a map with fewer nodes.
-- Sagemcom F@st gateways (`sagemcom_fast`, the HACS integration for Bell, Sky and other providers' boxes) are recognised as routers: the gateway is drawn as the network node, its clients show cable or Wi-Fi, and the clients it lists are not mistaken for devices of the home ([#10](https://github.com/Ctuna89/ha-connection-map-card/issues/10)).
+- Sagemcom F@st gateways (`sagemcom_fast`, the HACS integration for Bell, Sky and other providers' boxes) are recognised as routers: the gateway is drawn as the network node, its clients show cable or Wi-Fi, and the clients it lists are not mistaken for devices of the home ([#10](https://github.com/jlfernandezo/ha-connection-map-card/issues/10)).
 - `main_router`: the device name or the integration of the main router, for when the card picks the wrong one. Also in the visual editor.
 
 ### Fixed

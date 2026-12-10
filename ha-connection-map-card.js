@@ -4,11 +4,11 @@
  * local network (directly or via a hub/bridge), or over a local radio coordinator
  * (Zigbee / Z-Wave). Hubs are detected automatically from the device registry.
  *
- * https://github.com/Ctuna89/ha-connection-map-card  ·  MIT License
+ * https://github.com/jlfernandezo/ha-connection-map-card  ·  MIT License
  */
 (function () {
   'use strict';
-  var VERSION = '0.8.9';
+  var VERSION = '0.8.10';
 
   // Texts of the card, one per line and in alphabetical order, the same in every language.
   // To add a language: copy the whole "en" block, name it with the two-letter code Home Assistant uses ("de", "fr", ...)
@@ -93,10 +93,13 @@
       mergeSearch: 'Search device…',
       mergeTitle: 'Merge with which device?',
       mergeWith: 'Merge with another device…',
+      meshFailed: 'Zigbee2MQTT could not send its network map, so Zigbee repeaters are not drawn.',
       meshNodes: 'nodes',
       meshNote: 'Zigbee routes come from the Zigbee2MQTT network map.',
+      meshOld: 'The routes it sent last time are shown.',
       meshRefresh: 'Refresh mesh routes',
       meshRefreshing: 'Refreshing mesh…',
+      meshTimeout: 'Zigbee2MQTT did not send its network map within {s} s, so Zigbee repeaters are not drawn. Large networks may need a longer mesh_timeout.',
       mobile: 'Mobile devices',
       mobileData: 'Mobile data',
       model: 'Model',
@@ -252,10 +255,13 @@
       mergeSearch: 'Buscar equipo…',
       mergeTitle: '¿Con qué equipo unirlo?',
       mergeWith: 'Unir con otro equipo…',
+      meshFailed: 'Zigbee2MQTT no pudo enviar su mapa de red, así que no se dibujan los repetidores Zigbee.',
       meshNodes: 'nodos',
       meshNote: 'Las rutas Zigbee vienen del mapa de red de Zigbee2MQTT.',
+      meshOld: 'Se muestran las rutas que envió la última vez.',
       meshRefresh: 'Actualizar rutas de la malla',
       meshRefreshing: 'Actualizando malla…',
+      meshTimeout: 'Zigbee2MQTT no envió su mapa de red en {s} s, así que no se dibujan los repetidores Zigbee. Las redes grandes pueden necesitar un mesh_timeout mayor.',
       mobile: 'Dispositivos móviles',
       mobileData: 'Datos móviles',
       model: 'Modelo',
@@ -360,7 +366,7 @@
   var CLIENTS_AS_DEVICES = ['netgear', 'sagemcom_fast'];
   var OPTIONS = ['type', 'title', 'language', 'demo', 'layout', 'height', 'aspect_ratio', 'sort', 'group_by_area', 'group_small', 'separate_services', 'physical_only', 'show_bt_proxies', 'show_panel', 'show_export', 'show_mesh', 'show_trackers', 'show_disabled', 'minimap', 'device_labels', 'show_label_warning', 'animations',
     'colors', 'lines', 'sizes', 'names', 'overrides', 'exclude_integrations', 'exclude_devices', 'computers', 'merge_duplicates', 'entities_without_device', 'devices_without_entities', 'recent_hours',
-    'main_router', 'router_name', 'coordinator_name', 'thread_via_border_router', 'z2m_base_topic', 'grid_options', 'layout_options', 'view_layout', 'visibility', 'card_mod'];
+    'main_router', 'router_name', 'coordinator_name', 'thread_via_border_router', 'z2m_base_topic', 'mesh_timeout', 'grid_options', 'layout_options', 'view_layout', 'visibility', 'card_mod'];
   var DEPRECATED = { core_size: 'sizes.core', mqtt_entities: 'entities_without_device' };
   var NS = 'http://www.w3.org/2000/svg';
 
@@ -898,10 +904,12 @@
           if (stale) {
             try {
               var beforeZ = this._meshStateSig(), hadM = !!this._mesh;
-              var nm = await this._mqttOnce(base + '/bridge/response/networkmap', { topic: base + '/bridge/request/networkmap', payload: JSON.stringify({ type: 'raw', routes: false }) }, 45000);
+              var nm = await this._z2mNetworkMap(base);
               if (gen != null && gen !== this._gen) return;
               var val = nm && nm.data && nm.data.value;
+              if (nm && nm.status === 'error') this._setMeshErr({ source: 'zigbee2mqtt', reason: 'error', message: String(nm.error || '').slice(0, 160) });
               if (val && Array.isArray(val.nodes)) {
+                this._setMeshErr(null);
                 var slim = {
                   nodes: val.nodes.map(function (n) { return { ieeeAddr: n.ieeeAddr, type: n.type }; }),
                   links: (val.links || []).map(function (l) { return { source: { ieeeAddr: l.source && l.source.ieeeAddr }, target: { ieeeAddr: l.target && l.target.ieeeAddr }, lqi: l.lqi, relationship: l.relationship }; })
@@ -910,7 +918,10 @@
                 this._applyMesh(slim);
                 if (!hadM || force || this._meshStateSig() !== beforeZ) this._render();
               }
-            } catch (e) { /* no answer */ }
+            } catch (e) {
+              // Zigbee2MQTT did not answer in time: say so under the map instead of drawing the mesh flat without a word
+              if (gen == null || gen === this._gen) this._setMeshErr({ source: 'zigbee2mqtt', reason: e && e.message === 'timeout' ? 'timeout' : 'error', seconds: this._meshTimeout(), message: String((e && e.message) || e).slice(0, 160) });
+            }
           }
         }
       }
@@ -1161,6 +1172,27 @@
         }
       } catch (e) { /* Bluetooth not loaded or not admin */ }
       return false;
+    }
+    // How long to wait for the Zigbee2MQTT network map, in seconds. A scan takes about a minute on a few dozen devices
+    // and several minutes on large or spread-out networks.
+    _meshTimeout() {
+      var v = parseFloat(this._cfg && this._cfg.mesh_timeout);
+      return isNaN(v) || v <= 0 ? 180 : Math.max(1, Math.min(1800, Math.round(v)));
+    }
+    // One network map scan at a time: a refresh while a scan is running waits for that scan instead of starting another
+    _z2mNetworkMap(base) {
+      var self = this, cur = this._z2mScan;
+      if (cur && cur.base === base) return cur.p;
+      var p = this._mqttOnce(base + '/bridge/response/networkmap', { topic: base + '/bridge/request/networkmap', payload: JSON.stringify({ type: 'raw', routes: false }) }, this._meshTimeout() * 1000);
+      var entry = this._z2mScan = { base: base, p: p };
+      function clear() { if (self._z2mScan === entry) self._z2mScan = null; }
+      p.then(clear, clear);
+      return p;
+    }
+    _setMeshErr(err) {
+      var prev = JSON.stringify(this._meshErr || null);
+      this._meshErr = err || null;
+      if (JSON.stringify(this._meshErr) !== prev && this._root && this._$('note')) this._note();
     }
     // subscribe to one MQTT topic (optionally publishing a request) and resolve with the first JSON payload
     _mqttOnce(topic, pub, ms) {
@@ -1492,7 +1524,7 @@
           otbr: ((H.config && H.config.components) || []).indexOf('otbr') >= 0, stick_role: this._otbr ? 'thread border router' : this._coordFromDev ? 'zigbee coordinator' : 'none',
           zigbee2mqtt_adapter: !port ? null : /^(tcp|socket):/i.test(port) ? 'network' : 'serial' },
         duplicates: { mode: cfg.merge_duplicates == null ? 'ask' : cfg.merge_duplicates, merged: devs.reduce(function (n, d) { return n + ((d.also && d.also.length) || 0); }, 0), waiting_for_an_answer: (this._dupPending || []).length, answers: Object.keys((this._ans && this._ans.dup) || {}).length },
-        skipped_devices: this._skipped || [], error: this._error || null
+        skipped_devices: this._skipped || [], mesh_error: this._meshErr || null, error: this._error || null
       };
     }
     _diagDialog() {
@@ -2778,7 +2810,8 @@
         var xm = m.querySelector('#xm'); if (xm) xm.onclick = function () {
           if (self._meshBusy) return;
           xm.textContent = t('meshRefreshing'); self._meshBusy = true;
-          self._refreshMeshes(true).then(function () { self._meshBusy = false; m.style.display = 'none'; }, function () { self._meshBusy = false; m.style.display = 'none'; });
+          var done = function () { self._meshBusy = false; m.style.display = 'none'; self._note(); };
+          self._refreshMeshes(true).then(done, done);
         };
         var xr = m.querySelector('#xr'); if (xr) xr.onclick = function () { m.style.display = 'none'; self._ans.dup = {}; self._saveAnswers(); self._remodel(); };
       };
@@ -3116,6 +3149,8 @@
       var er = this._error, sk = (this._skipped || []).length, du = (this._dupPending || []).length;
       if (er) h += '<div><span>⚠ ' + esc(t('errTitle')) + ' ' + esc(t('errHint')) + '</span><button id="noteDiag">' + esc(t('details')) + '</button></div>';
       if (sk) h += '<div><span>⚠ ' + (sk === 1 ? esc(t('skipped1')) : sk + ' ' + esc(t('skipped'))) + '</span><button id="noteDiag2">' + esc(t('details')) + '</button></div>';
+      var me = this._cfg && this._cfg.show_mesh !== false && this._meshErr;
+      if (me) h += '<div><span>⚠ ' + esc(me.reason === 'timeout' ? t('meshTimeout').replace('{s}', me.seconds) : t('meshFailed')) + (this._rawMesh ? ' ' + esc(t('meshOld')) : '') + '</span><button id="noteMesh">' + esc(t(this._meshBusy ? 'meshRefreshing' : 'meshRefresh')) + '</button></div>';
       if (du) h += '<div><span>⚠ ' + (du === 1 ? esc(t('dupNote1')) : du * 2 + ' ' + esc(t('dupNote'))) + '</span><button id="noteDup">' + esc(t('dupReview')) + '</button></div>';
       if (a) h += '<div><span>⚠ ' + (a === 1 ? esc(t('noRoomAp1')) : a + ' ' + esc(t('noRoomAp'))) + '</span><button id="noteAp">' + esc(t('noRoomSee')) + '</button></div>';
       if (n && (!this._cfg || this._cfg.show_label_warning !== false)) h += '<div><span>⚠ ' + (n === 1 ? esc(t('noRoomName1')) : n + ' ' + esc(t('noRoomName'))) + '</span><button id="noteZoom">' + esc(t('noRoomZoom')) + '</button></div>';
@@ -3123,6 +3158,12 @@
       el.style.display = h ? 'block' : 'none';
       var b1 = el.querySelector('#noteAp'), b2 = el.querySelector('#noteZoom');
       ['#noteDiag', '#noteDiag2'].forEach(function (q) { var b = el.querySelector(q); if (b) b.onclick = function () { self._diagDialog(); }; });
+      var bm = el.querySelector('#noteMesh'); if (bm) bm.onclick = function () {
+        if (self._meshBusy) return;
+        self._meshBusy = true; bm.textContent = t('meshRefreshing');
+        var done = function () { self._meshBusy = false; self._note(); };
+        self._refreshMeshes(true).then(done, done);
+      };
       var b3 = el.querySelector('#noteDup'); if (b3) b3.onclick = function () { self._dupAsk(0); };
       if (b1) b1.onclick = function () { self._selRouter(self._router); };
       if (b2) b2.onclick = function () { self._zoom(0.7); };
@@ -3477,6 +3518,7 @@
       separate_services: 'Keep services apart from devices in the "Other" groups',
       radio: 'Local radio',
       recent_hours: 'Hours a silent battery device counts as seen recently (0: never)',
+      mesh_timeout: 'Seconds to wait for the Zigbee2MQTT network map',
       reset: 'Default',
       main_router: 'Main router (device name or integration), when the card picks the wrong one',
       router_name: 'Name of the local network node',
@@ -3547,6 +3589,7 @@
       separate_services: 'Mantener los servicios aparte de los equipos en los grupos "Otros"',
       radio: 'Radio local',
       recent_hours: 'Horas en que un equipo a batería sin respuesta cuenta como visto hace poco (0: nunca)',
+      mesh_timeout: 'Segundos de espera para el mapa de red de Zigbee2MQTT',
       reset: 'Por defecto',
       main_router: 'Router principal (nombre del equipo o integración), si la tarjeta elige mal',
       router_name: 'Nombre del nodo de red local',
@@ -3581,7 +3624,7 @@
     { p: 'lines.wifi', k: 'select', o: LINE, d: 'dotted', l: 'lwifi' }, { p: 'lines.radio', k: 'select', o: LINE, d: 'solid', l: 'lradio' }, { p: 'lines.width', k: 'range', min: 0.5, max: 6, step: 0.5, d: 2, l: 'width' },
     { sec: 'sizes' }, { p: 'sizes.core', k: 'range', min: 20, max: 80, step: 1, d: 56, l: 'score' }, { p: 'sizes.network', k: 'range', min: 16, max: 40, step: 1, d: 28, l: 'snetwork' },
     { p: 'sizes.hub', k: 'range', min: 14, max: 34, step: 1, d: 22, l: 'shub' }, { p: 'sizes.device', k: 'range', min: 3, max: 9, step: 0.2, d: 6.2, l: 'sdevice' },
-    { sec: 'content' }, { p: 'physical_only', k: 'bool', d: false }, { p: 'group_small', k: 'number', min: 0, max: 20, d: 1 }, { p: 'separate_services', k: 'bool', d: true }, { p: 'show_bt_proxies', k: 'bool', d: true }, { p: 'thread_via_border_router', k: 'bool', d: false }, { p: 'show_trackers', k: 'bool', d: false }, { p: 'show_disabled', k: 'bool', d: false }, { p: 'show_mesh', k: 'bool', d: true }, { p: 'entities_without_device', k: 'bool', d: true }, { p: 'devices_without_entities', k: 'bool', d: true }, { p: 'merge_duplicates', k: 'select', o: [['ask', 'dupAsk'], ['auto', 'dupAuto'], ['off', 'dupOff']], d: 'ask' }, { p: 'recent_hours', k: 'number', min: 0, max: 720, d: 24 },
+    { sec: 'content' }, { p: 'physical_only', k: 'bool', d: false }, { p: 'group_small', k: 'number', min: 0, max: 20, d: 1 }, { p: 'separate_services', k: 'bool', d: true }, { p: 'show_bt_proxies', k: 'bool', d: true }, { p: 'thread_via_border_router', k: 'bool', d: false }, { p: 'show_trackers', k: 'bool', d: false }, { p: 'show_disabled', k: 'bool', d: false }, { p: 'show_mesh', k: 'bool', d: true }, { p: 'mesh_timeout', k: 'number', min: 10, max: 1800, d: 180 }, { p: 'entities_without_device', k: 'bool', d: true }, { p: 'devices_without_entities', k: 'bool', d: true }, { p: 'merge_duplicates', k: 'select', o: [['ask', 'dupAsk'], ['auto', 'dupAuto'], ['off', 'dupOff']], d: 'ask' }, { p: 'recent_hours', k: 'number', min: 0, max: 720, d: 24 },
     { p: 'exclude_integrations', k: 'list' }, { p: 'computers', k: 'list' }, { p: 'main_router', k: 'text' }, { p: 'router_name', k: 'text' }, { p: 'coordinator_name', k: 'text' },
     { p: 'demo', k: 'select', o: [['', 'none'], ['unifi', 'UniFi'], ['fritz', 'FRITZ!Box'], ['large', '350']], d: '' }
   ];
@@ -3661,6 +3704,6 @@
   if (!customElements.get('connection-map-card')) customElements.define('connection-map-card', ConnectionMapCard);
   window.__connectionMapCardTexts = function () { return { card: STR, editor: ED }; }; // for the tests: every language must have the texts of English
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: 'connection-map-card', name: 'Connection Map Card', description: 'Shows how every device reaches Home Assistant: cloud, local network, hubs and local radio.', preview: false, documentationURL: 'https://github.com/Ctuna89/ha-connection-map-card' });
+  window.customCards.push({ type: 'connection-map-card', name: 'Connection Map Card', description: 'Shows how every device reaches Home Assistant: cloud, local network, hubs and local radio.', preview: false, documentationURL: 'https://github.com/jlfernandezo/ha-connection-map-card' });
   console.info('%c CONNECTION-MAP-CARD %c v' + VERSION + ' ', 'color:#fff;background:#0f9f8a;font-weight:700', 'color:#0f9f8a;background:#fff');
 })();
