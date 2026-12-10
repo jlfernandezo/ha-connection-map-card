@@ -4,7 +4,7 @@
  * local network (directly or via a hub/bridge), or over a local radio coordinator
  * (Zigbee / Z-Wave). Hubs are detected automatically from the device registry.
  *
- * https://github.com/Ctuna89/ha-connection-map-card  ·  MIT License
+ * https://github.com/jlfernandezo/ha-connection-map-card  ·  MIT License
  */
 (function () {
   'use strict';
@@ -3704,6 +3704,6 @@
   if (!customElements.get('connection-map-card')) customElements.define('connection-map-card', ConnectionMapCard);
   window.__connectionMapCardTexts = function () { return { card: STR, editor: ED }; }; // for the tests: every language must have the texts of English
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: 'connection-map-card', name: 'Connection Map Card', description: 'Shows how every device reaches Home Assistant: cloud, local network, hubs and local radio.', preview: false, documentationURL: 'https://github.com/Ctuna89/ha-connection-map-card' });
+  window.customCards.push({ type: 'connection-map-card', name: 'Connection Map Card', description: 'Shows how every device reaches Home Assistant: cloud, local network, hubs and local radio.', preview: false, documentationURL: 'https://github.com/jlfernandezo/ha-connection-map-card' });
   console.info('%c CONNECTION-MAP-CARD %c v' + VERSION + ' ', 'color:#fff;background:#0f9f8a;font-weight:700', 'color:#0f9f8a;background:#fff');
 })();

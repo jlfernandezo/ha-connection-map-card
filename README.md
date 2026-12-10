@@ -29,12 +29,12 @@ It needs no configuration: it reads what Home Assistant already knows.
 ### HACS / Marketplace (custom repository)
 
 1. Open **HACS → ⋮ → Custom repositories** (or the equivalent custom repository screen in the Marketplace).
-2. Add `https://github.com/Ctuna89/ha-connection-map-card` with type **Dashboard**.
+2. Add `https://github.com/jlfernandezo/ha-connection-map-card` with type **Dashboard**.
 3. Install **Connection Map Card** and reload your browser.
 
 ### Manual
 
-1. Download `ha-connection-map-card.js` from the [latest release](https://github.com/Ctuna89/ha-connection-map-card/releases/latest).
+1. Download `ha-connection-map-card.js` from the [latest release](https://github.com/jlfernandezo/ha-connection-map-card/releases/latest).
 2. Copy it to `config/www/`.
 3. Add it as a dashboard resource: **Settings → Dashboards → ⋮ → Resources → Add**, URL `/local/ha-connection-map-card.js`, type **JavaScript module**.
 
@@ -277,7 +277,7 @@ With a single group (for example a home with only its local network), that group
 ## When something looks wrong
 
 1. Open the **⤓** menu and choose **Copy diagnostics**. It describes what the card found and how it classified each group. It contains **no names, addresses or entity IDs**: only integration domains, counts and settings.
-2. Open an [issue](https://github.com/Ctuna89/ha-connection-map-card/issues) and paste it, with a screenshot if you can (the ⤓ button saves one without names).
+2. Open an [issue](https://github.com/jlfernandezo/ha-connection-map-card/issues) and paste it, with a screenshot if you can (the ⤓ button saves one without names).
 
 If the map cannot be updated because of an unexpected piece of data, the card says so under the map and keeps the last map that worked. A single device that cannot be read is left out and counted, and the rest of the map is drawn.
 
